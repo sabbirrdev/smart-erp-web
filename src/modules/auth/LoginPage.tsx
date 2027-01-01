@@ -178,20 +178,7 @@ export default function LoginPage() {
               Sign In
             </Button>
           </Form>
-
-          <Divider plain style={{ margin: '18px 0 12px', fontSize: 11.5, color: tokens.colors.textSecondary }}>
-            QUICK ENTERPRISE LOGIN
-          </Divider>
-
-          <Space style={{ width: '100%', justifyContent: 'center' }}>
-            <Button size="small" onClick={() => quickFill('admin', 'Admin@123')}>
-              Admin (admin)
-            </Button>
-            <Button size="small" onClick={() => quickFill('sabbir', 'Admin@123')}>
-              CEO (sabbir)
-            </Button>
-          </Space>
-
+          
           <div style={{ marginTop: 20, textAlign: 'center' }}>
             <Text type="secondary" style={{ fontSize: 11.5 }}>
               MSR Technologies Ltd. © 2026 · ZANJ ERP
