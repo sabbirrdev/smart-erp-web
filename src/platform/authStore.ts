@@ -545,7 +545,36 @@ export const authStore = {
       if (menuRes.ok) {
         const json = await menuRes.json()
         if (Array.isArray(json.data) && json.data.length > 0) {
-          authState = { ...authState, menuItems: json.data }
+          const fallbackByUrl = new Map(SYSTEM_MENU_ITEMS.map(item => [item.menuUrl, item]))
+          const normalizedMenus: MenuItemDto[] = json.data
+            .map((raw: any) => {
+              const menuUrl = raw.menuUrl || raw.url || ''
+              const fb = fallbackByUrl.get(menuUrl)
+              return {
+                id: raw.id,
+                name: raw.name || fb?.name || menuUrl,
+                code: raw.code || fb?.code || '',
+                menuUrl,
+                menuIcon: raw.menuIcon || raw.icon || fb?.menuIcon || 'LayoutDashboard',
+                menuType: raw.menuType ?? fb?.menuType ?? 1,
+                menuTypeName:
+                  raw.menuTypeName && raw.menuTypeName !== 'MENU'
+                    ? raw.menuTypeName
+                    : fb?.menuTypeName || 'General',
+                serialNo: raw.serialNo ?? fb?.serialNo ?? 99,
+                view: raw.view ?? true,
+                insert: raw.insert ?? true,
+                update: raw.update ?? true,
+                delete: raw.delete ?? true,
+                approve: raw.approve ?? fb?.approve ?? true,
+              }
+            })
+            .filter((m: MenuItemDto) => Boolean(m.menuUrl))
+            .sort((a: MenuItemDto, b: MenuItemDto) => (a.serialNo ?? 99) - (b.serialNo ?? 99))
+
+          if (normalizedMenus.length > 0) {
+            authState = { ...authState, menuItems: normalizedMenus }
+          }
         }
       }
       notify()
