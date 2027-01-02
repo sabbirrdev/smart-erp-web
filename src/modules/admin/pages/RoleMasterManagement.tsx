@@ -1,17 +1,21 @@
-import { useState, useMemo, Fragment } from 'react'
+import { useState, useMemo, useEffect, Fragment } from 'react'
 import { Plus, ShieldCheck, Check, Pencil, Trash2, X, Layers, Lock, Search } from 'lucide-react'
 import { useAuth } from '../../../platform/useAuth'
-import { confirmAction, notifyWarning } from '../../../design-system'
-import { SYSTEM_MENU_ITEMS } from '../../../platform/authStore'
+import { confirmAction, notifyError, notifyWarning } from '../../../design-system'
 import { UserRoleDetailsDto, UserRoleMasterDto, UserRoleModel } from '../../../types/auth'
 
 export default function RoleMasterManagement() {
-  const { roleMasters, can, saveRole, updateRole, deleteRole } = useAuth()
+  const { roleMasters, systemMenuItems, can, saveRole, updateRole, deleteRole, syncFromBackend } = useAuth()
   const [selectedRoleId, setSelectedRoleId] = useState<number>(roleMasters[0]?.userRoleMaster.id || 1)
   const [roleSearch, setRoleSearch] = useState('')
   const [editingRole, setEditingRole] = useState<UserRoleModel | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [feedback, setFeedback] = useState<string | null>(null)
+
+  useEffect(() => {
+    syncFromBackend()
+  }, [syncFromBackend])
 
   const currentRoleModel = useMemo(() => {
     return roleMasters.find(r => r.userRoleMaster.id === selectedRoleId) || roleMasters[0]
@@ -27,14 +31,14 @@ export default function RoleMasterManagement() {
   }, [roleMasters, roleSearch])
 
   const groupedMenus = useMemo(() => {
-    const groups = new Map<string, typeof SYSTEM_MENU_ITEMS>()
-    SYSTEM_MENU_ITEMS.forEach(menu => {
+    const groups = new Map<string, typeof systemMenuItems>()
+    systemMenuItems.forEach(menu => {
       const groupName = menu.menuTypeName || 'General'
       if (!groups.has(groupName)) groups.set(groupName, [])
       groups.get(groupName)!.push(menu)
     })
     return Array.from(groups.entries())
-  }, [])
+  }, [systemMenuItems])
 
   const [draftMaster, setDraftMaster] = useState<UserRoleMasterDto>({
     id: 0,
@@ -64,7 +68,7 @@ export default function RoleMasterManagement() {
       active: true
     })
     setDraftDetails(
-      SYSTEM_MENU_ITEMS.map(m => ({
+      systemMenuItems.map(m => ({
         menuItemId: m.id,
         menuItemName: m.name,
         menuItemUrl: m.menuUrl,
@@ -82,7 +86,7 @@ export default function RoleMasterManagement() {
   const openEdit = (role: UserRoleModel) => {
     setEditingRole(role)
     setDraftMaster({ ...role.userRoleMaster })
-    const fullDetails = SYSTEM_MENU_ITEMS.map(m => {
+    const fullDetails = systemMenuItems.map(m => {
       const existing = findDetail(role.userRoleDetailsList, m.id, m.menuUrl)
       return existing
         ? { ...existing, menuItemId: m.id, menuItemUrl: m.menuUrl, menuItemName: m.name }
@@ -145,7 +149,7 @@ export default function RoleMasterManagement() {
     )
   }
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!draftMaster.name.trim()) {
       notifyWarning('Role Name is required.')
       return
@@ -156,15 +160,24 @@ export default function RoleMasterManagement() {
       userRoleDetailsList: draftDetails
     }
 
-    if (editingRole) {
-      updateRole(payload)
-      showToast('Role permissions updated')
-    } else {
-      const saved = saveRole(payload)
-      setSelectedRoleId(saved.userRoleMaster.id)
-      showToast('Role created')
+    setSaving(true)
+    try {
+      if (editingRole) {
+        await updateRole(payload)
+        showToast('Role permissions updated')
+      } else {
+        const saved = await saveRole(payload)
+        if (saved?.userRoleMaster?.id) {
+          setSelectedRoleId(saved.userRoleMaster.id)
+        }
+        showToast('Role created')
+      }
+      setModalOpen(false)
+    } catch (err) {
+      notifyError(err instanceof Error ? err.message : 'Failed to save role')
+    } finally {
+      setSaving(false)
     }
-    setModalOpen(false)
   }
 
   const handleDelete = async (role: UserRoleModel) => {
@@ -173,10 +186,14 @@ export default function RoleMasterManagement() {
       return
     }
     if (await confirmAction('Delete Role', `Delete role "${role.userRoleMaster.name}"?`, 'Delete', true)) {
-      const success = deleteRole(role.userRoleMaster.id)
-      if (success) {
-        setSelectedRoleId(roleMasters[0]?.userRoleMaster.id || 1)
-        showToast('Role deleted')
+      try {
+        const success = await deleteRole(role.userRoleMaster.id)
+        if (success) {
+          setSelectedRoleId(roleMasters[0]?.userRoleMaster.id || 1)
+          showToast('Role deleted')
+        }
+      } catch (err) {
+        notifyError(err instanceof Error ? err.message : 'Failed to delete role')
       }
     }
   }

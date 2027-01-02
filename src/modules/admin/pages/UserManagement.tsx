@@ -1,18 +1,24 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { Plus, Search, Filter, Pencil, Trash2, ShieldCheck, Check, X, User, Phone, Mail, Building, KeyRound, ArrowUpDown } from 'lucide-react'
 import { useAuth } from '../../../platform/useAuth'
-import { confirmAction, notifyWarning } from '../../../design-system'
+import { confirmAction, notifyError, notifyWarning } from '../../../design-system'
 import { useRelationalDb } from '../../../platform/useRelationalDb'
 import { AppUserDto } from '../../../types/auth'
 
 export default function UserManagement() {
-  const { users, roleAssignments, can, saveUser, updateUser, deleteUser } = useAuth()
-  const { departments } = useRelationalDb()
+  const { users, roleAssignments, can, saveUser, updateUser, deleteUser, syncFromBackend } = useAuth()
+  const { departments, syncFromApi } = useRelationalDb()
   const [search, setSearch] = useState('')
   const [filterType, setFilterType] = useState('ALL')
   const [filterDept, setFilterDept] = useState('ALL')
   const [modalOpen, setModalOpen] = useState(false)
   const [editingUser, setEditingUser] = useState<AppUserDto | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    syncFromBackend()
+    syncFromApi()
+  }, [syncFromBackend, syncFromApi])
   const [form, setForm] = useState<Partial<AppUserDto>>({
     username: '',
     displayName: '',
@@ -36,10 +42,10 @@ export default function UserManagement() {
       const matchDept = filterDept === 'ALL' || String(u.departmentId) === filterDept
       const query = search.toLowerCase()
       const matchSearch =
-        u.username.toLowerCase().includes(query) ||
-        u.displayName.toLowerCase().includes(query) ||
-        u.email.toLowerCase().includes(query) ||
-        u.mobile.toLowerCase().includes(query)
+        (u.username || '').toLowerCase().includes(query) ||
+        (u.displayName || '').toLowerCase().includes(query) ||
+        (u.email || '').toLowerCase().includes(query) ||
+        (u.mobile || '').toLowerCase().includes(query)
       return matchType && matchDept && matchSearch
     })
   }, [users, filterType, filterDept, search])
@@ -74,20 +80,31 @@ export default function UserManagement() {
     }))
   }
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!form.username?.trim() || !form.displayName?.trim()) {
       notifyWarning('Please provide username and display name.')
       return
     }
-
-    if (editingUser) {
-      updateUser({ ...editingUser, ...form } as AppUserDto)
-      showToast('User profile updated successfully')
-    } else {
-      saveUser(form)
-      showToast('New user account created successfully')
+    if (!editingUser && !form.password?.trim()) {
+      notifyWarning('Please enter a login password for the new user.')
+      return
     }
-    setModalOpen(false)
+
+    setSaving(true)
+    try {
+      if (editingUser) {
+        await updateUser({ ...editingUser, ...form } as AppUserDto)
+        showToast('User profile updated successfully')
+      } else {
+        await saveUser(form)
+        showToast('New user account created successfully')
+      }
+      setModalOpen(false)
+    } catch (err) {
+      notifyError(err instanceof Error ? err.message : 'Failed to save user account')
+    } finally {
+      setSaving(false)
+    }
   }
 
   const handleDelete = async (u: AppUserDto) => {
@@ -96,17 +113,25 @@ export default function UserManagement() {
       return
     }
     if (await confirmAction('Delete User', `Are you sure you want to delete user ${u.displayName} (${u.username})?`, 'Delete', true)) {
-      const success = deleteUser(u.id)
-      if (success) {
-        showToast('User deleted successfully')
+      try {
+        const success = await deleteUser(u.id)
+        if (success) {
+          showToast('User deleted successfully')
+        }
+      } catch (err) {
+        notifyError(err instanceof Error ? err.message : 'Failed to delete user')
       }
     }
   }
 
-  const toggleStatus = (u: AppUserDto) => {
+  const toggleStatus = async (u: AppUserDto) => {
     if (u.id === 1) return
-    updateUser({ ...u, active: !u.active })
-    showToast(`User status set to ${!u.active ? 'Active' : 'Inactive'}`)
+    try {
+      await updateUser({ ...u, active: !u.active })
+      showToast(`User status set to ${!u.active ? 'Active' : 'Inactive'}`)
+    } catch (err) {
+      notifyError(err instanceof Error ? err.message : 'Failed to update user status')
+    }
   }
 
   return (
@@ -404,8 +429,8 @@ export default function UserManagement() {
               <button className="btn btn-light" onClick={() => setModalOpen(false)}>
                 Cancel
               </button>
-              <button className="btn btn-primary" onClick={handleSave}>
-                <Check size={16} /> {editingUser ? 'Update User' : 'Save User'}
+              <button className="btn btn-primary" disabled={saving} onClick={handleSave}>
+                <Check size={16} /> {saving ? 'Saving...' : editingUser ? 'Update User' : 'Save User'}
               </button>
             </div>
           </div>

@@ -1,17 +1,22 @@
-import { useState, useMemo, Fragment } from 'react'
+import { useState, useMemo, useEffect, Fragment } from 'react'
 import { Search, ShieldCheck, Check, UserCheck, Users, X, ChevronRight } from 'lucide-react'
 import { useAuth } from '../../../platform/useAuth'
-import { SYSTEM_MENU_ITEMS } from '../../../platform/authStore'
+import { notifyError } from '../../../design-system'
 import { AppUserDto, UserRoleAssignModel } from '../../../types/auth'
 
 export default function RoleAssignManagement() {
-  const { users, roleMasters, roleAssignments, can, saveRoleAssign } = useAuth()
+  const { users, roleMasters, roleAssignments, systemMenuItems, can, saveRoleAssign, syncFromBackend } = useAuth()
   const [search, setSearch] = useState('')
   const [selectedUserId, setSelectedUserId] = useState<number>(users[0]?.id || 1)
   const [assignModalOpen, setAssignModalOpen] = useState(false)
   const [editingAssign, setEditingAssign] = useState<UserRoleAssignModel | null>(null)
   const [selectedRoleIds, setSelectedRoleIds] = useState<number[]>([])
+  const [saving, setSaving] = useState(false)
   const [feedback, setFeedback] = useState<string | null>(null)
+
+  useEffect(() => {
+    syncFromBackend()
+  }, [syncFromBackend])
 
   const showToast = (msg: string) => {
     setFeedback(msg)
@@ -37,14 +42,14 @@ export default function RoleAssignManagement() {
   }, [users, search])
 
   const groupedMenus = useMemo(() => {
-    const groups = new Map<string, typeof SYSTEM_MENU_ITEMS>()
-    SYSTEM_MENU_ITEMS.forEach(menu => {
+    const groups = new Map<string, typeof systemMenuItems>()
+    systemMenuItems.forEach(menu => {
       const groupName = menu.menuTypeName || 'General'
       if (!groups.has(groupName)) groups.set(groupName, [])
       groups.get(groupName)!.push(menu)
     })
     return Array.from(groups.entries())
-  }, [])
+  }, [systemMenuItems])
 
   const openAssignModal = (user: AppUserDto) => {
     setSelectedUserId(user.id)
@@ -68,7 +73,7 @@ export default function RoleAssignManagement() {
     )
   }
 
-  const handleSaveAssignment = () => {
+  const handleSaveAssignment = async () => {
     const user = selectedUser
     if (!user) return
 
@@ -93,9 +98,16 @@ export default function RoleAssignManagement() {
       detailsList
     }
 
-    saveRoleAssign(model)
-    showToast(`Roles updated for ${user.displayName}`)
-    setAssignModalOpen(false)
+    setSaving(true)
+    try {
+      await saveRoleAssign(model)
+      showToast(`Roles updated for ${user.displayName}`)
+      setAssignModalOpen(false)
+    } catch (err) {
+      notifyError(err instanceof Error ? err.message : 'Failed to save role assignment')
+    } finally {
+      setSaving(false)
+    }
   }
 
   const effectivePermissionsMap = useMemo(() => {
@@ -106,7 +118,7 @@ export default function RoleAssignManagement() {
     const roleIds = currentAssignment.detailsList.filter(d => d.active !== false).map(d => d.userRoleId)
     const activeRoles = roleMasters.filter(r => roleIds.includes(r.userRoleMaster.id))
 
-    SYSTEM_MENU_ITEMS.forEach(menu => {
+    systemMenuItems.forEach(menu => {
       let view = false
       let insert = false
       let edit = false

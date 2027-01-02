@@ -13,6 +13,7 @@ export function useRelationalDb() {
 
   return {
     ...db,
+    syncFromApi: relationalStore.syncFromApi,
     addBuyer: relationalStore.addBuyer,
     addStyle: relationalStore.addStyle,
     addFactory: relationalStore.addFactory,

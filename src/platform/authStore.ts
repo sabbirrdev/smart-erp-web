@@ -1,7 +1,17 @@
 import { AppUserDto, MenuItemDto, UserRoleAssignModel, UserRoleMasterDto, UserRoleModel } from '../types/auth'
 import { jwtAuthStore } from './jwtAuthStore'
 
-const SYA_API = 'http://localhost:8080/api/privet/sya'
+const ROOT_API = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api'
+const SYA_API = `${ROOT_API}/privet/sya`
+
+async function sendSyaRequest<T>(url: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(url, options)
+  const json = await res.json().catch(() => null)
+  if (!res.ok || (json && json.status === false)) {
+    throw new Error(json?.message || `API request failed (${res.status})`)
+  }
+  return (json?.data ?? json) as T
+}
 
 function syaHeaders(withJson = false): HeadersInit {
   const token = jwtAuthStore.getToken()
@@ -332,6 +342,7 @@ export interface AuthState {
   users: AppUserDto[]
   roleMasters: UserRoleModel[]
   roleAssignments: UserRoleAssignModel[]
+  menuItems: MenuItemDto[]
   currentUserId: number
 }
 
@@ -340,6 +351,7 @@ function loadInitialState(): AuthState {
     users: initialUsers,
     roleMasters: initialRoleMasters,
     roleAssignments: initialRoleAssignments,
+    menuItems: SYSTEM_MENU_ITEMS,
     currentUserId: 1
   }
 }
@@ -380,7 +392,8 @@ export const authStore = {
 
     const permMap = new Map<string, { view: boolean; insert: boolean; edit: boolean; delete: boolean; approve: boolean }>()
 
-    SYSTEM_MENU_ITEMS.forEach(menu => {
+    const activeMenus = authState.menuItems.length > 0 ? authState.menuItems : SYSTEM_MENU_ITEMS
+    activeMenus.forEach(menu => {
       let view = false
       let insert = false
       let edit = false
@@ -414,198 +427,87 @@ export const authStore = {
     return perm[action] === true
   },
 
-  saveUser: (user: Partial<AppUserDto>): AppUserDto => {
-    const nextId = authState.users.reduce((max, u) => Math.max(max, u.id), 0) + 1
-    const newUser: AppUserDto = {
-      id: nextId,
-      username: user.username || `user${nextId}`,
-      displayName: user.displayName || 'New User',
-      email: user.email || '',
-      mobile: user.mobile || '',
+  saveUser: async (user: Partial<AppUserDto>): Promise<AppUserDto> => {
+    const payload = {
+      ...user,
       userTypeId: user.userTypeId ?? 2,
       userTypeName: user.userTypeId === 0 ? 'DEVELOPER' : user.userTypeId === 1 ? 'ADMIN' : user.userTypeId === 3 ? 'CLIENT' : 'STAFF',
-      active: user.active ?? true,
-      departmentId: user.departmentId || 0,
-      departmentName: user.departmentName || '',
-      avatar: (user.displayName || 'NU').split(' ').map(s => s[0]).join('').slice(0, 2).toUpperCase()
+      passwordPolicyId: user.passwordPolicyId || 1,
     }
-    authState = { ...authState, users: [...authState.users, newUser] }
-    notify()
-
-    fetch(`${SYA_API}/app-user`, {
+    const saved = await sendSyaRequest<AppUserDto>(`${SYA_API}/app-user`, {
       method: 'POST',
       headers: syaHeaders(true),
-      body: JSON.stringify({ ...user, passwordPolicyId: user.passwordPolicyId || 1 })
-    }).then(() => authStore.syncFromBackend()).catch(() => {})
-
-    return newUser
+      body: JSON.stringify(payload),
+    })
+    await authStore.syncFromBackend()
+    return saved
   },
 
-  updateUser: (user: AppUserDto): AppUserDto => {
-    authState = {
-      ...authState,
-      users: authState.users.map(u => u.id === user.id ? { ...u, ...user } : u)
-    }
-    notify()
-
-    fetch(`${SYA_API}/app-user`, {
+  updateUser: async (user: AppUserDto): Promise<AppUserDto> => {
+    const updated = await sendSyaRequest<AppUserDto>(`${SYA_API}/app-user`, {
       method: 'PUT',
       headers: syaHeaders(true),
-      body: JSON.stringify(user)
-    }).then(() => authStore.syncFromBackend()).catch(() => {})
-
-    return user
+      body: JSON.stringify(user),
+    })
+    await authStore.syncFromBackend()
+    return updated
   },
 
-  deleteUser: (userId: number): boolean => {
+  deleteUser: async (userId: number): Promise<boolean> => {
     if (userId === 1) return false
     const target = authState.users.find(u => u.id === userId)
-    authState = {
-      ...authState,
-      users: authState.users.filter(u => u.id !== userId),
-      roleAssignments: authState.roleAssignments.filter(a => a.master.appUserId !== userId)
-    }
-    if (authState.currentUserId === userId) {
-      authState.currentUserId = 1
-    }
-    notify()
-
-    if (target) {
-      fetch(`${SYA_API}/app-user`, {
-        method: 'DELETE',
-        headers: syaHeaders(true),
-        body: JSON.stringify(target)
-      }).then(() => authStore.syncFromBackend()).catch(() => {})
-    }
+    if (!target) return false
+    await sendSyaRequest(`${SYA_API}/app-user`, {
+      method: 'DELETE',
+      headers: syaHeaders(true),
+      body: JSON.stringify(target),
+    })
+    await authStore.syncFromBackend()
     return true
   },
 
-  saveRole: (model: UserRoleModel): UserRoleModel => {
-    const nextId = authState.roleMasters.reduce((max, r) => Math.max(max, r.userRoleMaster.id), 0) + 1
-    const newMaster: UserRoleMasterDto = {
-      id: nextId,
-      name: model.userRoleMaster.name,
-      code: model.userRoleMaster.code || `ROLE_${nextId}`,
-      devCode: model.userRoleMaster.devCode || nextId,
-      active: model.userRoleMaster.active ?? true
-    }
-    const newRole: UserRoleModel = {
-      userRoleMaster: newMaster,
-      userRoleDetailsList: model.userRoleDetailsList.map((d, idx) => ({
-        ...d,
-        id: idx + 1,
-        masterId: nextId
-      }))
-    }
-    authState = { ...authState, roleMasters: [...authState.roleMasters, newRole] }
-    notify()
-
-    fetch(`${SYA_API}/user-role`, {
+  saveRole: async (model: UserRoleModel): Promise<UserRoleModel> => {
+    const saved = await sendSyaRequest<UserRoleModel>(`${SYA_API}/user-role`, {
       method: 'POST',
       headers: syaHeaders(true),
-      body: JSON.stringify(model)
+      body: JSON.stringify(model),
     })
-      .then(async res => {
-        const json = await res.json().catch(() => null)
-        if (!res.ok || (json && json.status === false)) {
-          alert(json?.message || 'Failed to create role in database.')
-        }
-        return authStore.syncFromBackend()
-      })
-      .catch(() => authStore.syncFromBackend())
-
-    return newRole
+    await authStore.syncFromBackend()
+    return saved
   },
 
-  updateRole: (model: UserRoleModel): UserRoleModel => {
-    authState = {
-      ...authState,
-      roleMasters: authState.roleMasters.map(r =>
-        r.userRoleMaster.id === model.userRoleMaster.id ? model : r
-      )
-    }
-    notify()
-
-    fetch(`${SYA_API}/user-role`, {
+  updateRole: async (model: UserRoleModel): Promise<UserRoleModel> => {
+    const updated = await sendSyaRequest<UserRoleModel>(`${SYA_API}/user-role`, {
       method: 'PUT',
       headers: syaHeaders(true),
-      body: JSON.stringify(model)
+      body: JSON.stringify(model),
     })
-      .then(async res => {
-        const json = await res.json().catch(() => null)
-        if (!res.ok || (json && json.status === false)) {
-          alert(json?.message || 'Failed to update role in database.')
-        }
-        return authStore.syncFromBackend()
-      })
-      .catch(() => authStore.syncFromBackend())
-
-    return model
+    await authStore.syncFromBackend()
+    return updated
   },
 
-  deleteRole: (roleId: number): boolean => {
+  deleteRole: async (roleId: number): Promise<boolean> => {
     if ([1].includes(roleId)) return false
     const target = authState.roleMasters.find(r => r.userRoleMaster.id === roleId)
-    authState = {
-      ...authState,
-      roleMasters: authState.roleMasters.filter(r => r.userRoleMaster.id !== roleId),
-      roleAssignments: authState.roleAssignments.map(a => ({
-        ...a,
-        detailsList: a.detailsList.filter(d => d.userRoleId !== roleId)
-      }))
-    }
-    notify()
-
-    if (target) {
-      fetch(`${SYA_API}/user-role`, {
-        method: 'DELETE',
-        headers: syaHeaders(true),
-        body: JSON.stringify(target)
-      })
-        .then(async res => {
-          const json = await res.json().catch(() => null)
-          if (!res.ok || (json && json.status === false)) {
-            alert(json?.message || 'Failed to delete role.')
-          }
-          return authStore.syncFromBackend()
-        })
-        .catch(() => authStore.syncFromBackend())
-    }
+    if (!target) return false
+    await sendSyaRequest<boolean>(`${SYA_API}/user-role`, {
+      method: 'DELETE',
+      headers: syaHeaders(true),
+      body: JSON.stringify(target),
+    })
+    await authStore.syncFromBackend()
     return true
   },
 
-  saveRoleAssign: (model: UserRoleAssignModel): UserRoleAssignModel => {
-    const existingIndex = authState.roleAssignments.findIndex(a => a.master.appUserId === model.master.appUserId)
-    if (existingIndex >= 0) {
-      const updated = [...authState.roleAssignments]
-      updated[existingIndex] = model
-      authState = { ...authState, roleAssignments: updated }
-    } else {
-      const nextId = authState.roleAssignments.reduce((max, a) => Math.max(max, a.master.id), 0) + 1
-      const newModel: UserRoleAssignModel = {
-        ...model,
-        master: { ...model.master, id: nextId }
-      }
-      authState = { ...authState, roleAssignments: [...authState.roleAssignments, newModel] }
-    }
-    notify()
-
+  saveRoleAssign: async (model: UserRoleAssignModel): Promise<UserRoleAssignModel> => {
     const method = model.master.id && model.master.id > 0 ? 'PUT' : 'POST'
-    fetch(`${SYA_API}/user-role-assign`, {
+    const saved = await sendSyaRequest<UserRoleAssignModel>(`${SYA_API}/user-role-assign`, {
       method,
       headers: syaHeaders(true),
-      body: JSON.stringify(model)
+      body: JSON.stringify(model),
     })
-      .then(async res => {
-        const json = await res.json().catch(() => null)
-        if (!res.ok || (json && json.status === false)) {
-          alert(json?.message || 'Failed to save role assignment.')
-        }
-        return authStore.syncFromBackend()
-      })
-      .catch(() => authStore.syncFromBackend())
-
-    return model
+    await authStore.syncFromBackend()
+    return saved
   },
 
   resetDefaults: () => {
@@ -616,10 +518,11 @@ export const authStore = {
     if (!jwtAuthStore.getToken()) return
     try {
       const headers = syaHeaders()
-      const [usersRes, rolesRes, assignRes] = await Promise.all([
+      const [usersRes, rolesRes, assignRes, menuRes] = await Promise.all([
         fetch(`${SYA_API}/app-user`, { headers }),
         fetch(`${SYA_API}/user-role`, { headers }),
-        fetch(`${SYA_API}/user-role-assign`, { headers })
+        fetch(`${SYA_API}/user-role-assign`, { headers }),
+        fetch(`${SYA_API}/menu-item`, { headers })
       ])
       if (usersRes.ok) {
         const json = await usersRes.json()
@@ -637,6 +540,12 @@ export const authStore = {
         const json = await assignRes.json()
         if (Array.isArray(json.data)) {
           authState = { ...authState, roleAssignments: json.data }
+        }
+      }
+      if (menuRes.ok) {
+        const json = await menuRes.json()
+        if (Array.isArray(json.data) && json.data.length > 0) {
+          authState = { ...authState, menuItems: json.data }
         }
       }
       notify()

@@ -1,6 +1,16 @@
 import { jwtAuthStore } from './jwtAuthStore'
 
-const API_BASE = 'http://localhost:8080/api/privet/master'
+const ROOT_API = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api'
+const API_BASE = `${ROOT_API}/privet/master`
+
+async function sendMasterRequest<T>(url: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(url, options)
+  const json = await res.json().catch(() => null)
+  if (!res.ok || (json && json.status === false)) {
+    throw new Error(json?.message || `Master API error (${res.status})`)
+  }
+  return (json?.data ?? json) as T
+}
 
 function authHeaders(withJson = false): HeadersInit {
   const token = jwtAuthStore.getToken()
@@ -181,213 +191,176 @@ export const relationalStore = {
   },
 
   // Buyers
-  addBuyer: (buyer: Omit<BuyerEntity, 'id'>) => {
-    const nextId = dbState.buyers.reduce((m, b) => Math.max(m, b.id), 0) + 1
-    const newBuyer: BuyerEntity = { id: nextId, ...buyer }
-    dbState = { ...dbState, buyers: [...dbState.buyers, newBuyer] }
-    notifyDb()
-    fetch(`${API_BASE}/buyers`, {
+  addBuyer: async (buyer: Omit<BuyerEntity, 'id'>) => {
+    const saved = await sendMasterRequest<BuyerEntity>(`${API_BASE}/buyers`, {
       method: 'POST',
       headers: authHeaders(true),
-      body: JSON.stringify(buyer)
-    }).then(() => relationalStore.syncFromApi()).catch(() => {})
-    return newBuyer
+      body: JSON.stringify(buyer),
+    })
+    await relationalStore.syncFromApi()
+    return saved
   },
   getBuyer: (id: number) => dbState.buyers.find(b => b.id === id),
 
   // Styles
-  addStyle: (style: Omit<StyleEntity, 'id'>) => {
-    const nextId = dbState.styles.reduce((m, s) => Math.max(m, s.id), 0) + 1
-    const newStyle: StyleEntity = { id: nextId, ...style }
-    dbState = { ...dbState, styles: [...dbState.styles, newStyle] }
-    notifyDb()
-    fetch(`${API_BASE}/styles`, {
+  addStyle: async (style: Omit<StyleEntity, 'id'>) => {
+    const saved = await sendMasterRequest<StyleEntity>(`${API_BASE}/styles`, {
       method: 'POST',
       headers: authHeaders(true),
-      body: JSON.stringify(style)
-    }).then(() => relationalStore.syncFromApi()).catch(() => {})
-    return newStyle
+      body: JSON.stringify(style),
+    })
+    await relationalStore.syncFromApi()
+    return saved
   },
   getStyle: (id: number) => dbState.styles.find(s => s.id === id),
   getStylesByBuyer: (buyerId: number) => dbState.styles.filter(s => s.buyerId === buyerId),
 
   // Factories
-  addFactory: (factory: Omit<FactoryEntity, 'id'>) => {
-    const nextId = dbState.factories.reduce((m, f) => Math.max(m, f.id), 0) + 1
-    const newFactory: FactoryEntity = { id: nextId, ...factory }
-    dbState = { ...dbState, factories: [...dbState.factories, newFactory] }
-    notifyDb()
-    fetch(`${API_BASE}/factories`, {
+  addFactory: async (factory: Omit<FactoryEntity, 'id'>) => {
+    const saved = await sendMasterRequest<FactoryEntity>(`${API_BASE}/factories`, {
       method: 'POST',
       headers: authHeaders(true),
-      body: JSON.stringify(factory)
-    }).then(() => relationalStore.syncFromApi()).catch(() => {})
-    return newFactory
+      body: JSON.stringify(factory),
+    })
+    await relationalStore.syncFromApi()
+    return saved
   },
   getFactory: (id: number) => dbState.factories.find(f => f.id === id),
 
   // Suppliers
-  addSupplier: (supplier: Omit<SupplierEntity, 'id'>) => {
-    const nextId = dbState.suppliers.reduce((m, s) => Math.max(m, s.id), 0) + 1
-    const newSupplier: SupplierEntity = { id: nextId, ...supplier }
-    dbState = { ...dbState, suppliers: [...dbState.suppliers, newSupplier] }
-    notifyDb()
-    fetch(`${API_BASE}/suppliers`, {
+  addSupplier: async (supplier: Omit<SupplierEntity, 'id'>) => {
+    const saved = await sendMasterRequest<SupplierEntity>(`${API_BASE}/suppliers`, {
       method: 'POST',
       headers: authHeaders(true),
-      body: JSON.stringify(supplier)
-    }).then(() => relationalStore.syncFromApi()).catch(() => {})
-    return newSupplier
+      body: JSON.stringify(supplier),
+    })
+    await relationalStore.syncFromApi()
+    return saved
   },
   getSupplier: (id: number) => dbState.suppliers.find(s => s.id === id),
 
   // Ports
-  addPort: (port: Omit<PortEntity, 'id'>) => {
-    const nextId = dbState.ports.reduce((m, p) => Math.max(m, p.id), 0) + 1
-    const newPort: PortEntity = { id: nextId, ...port }
-    dbState = { ...dbState, ports: [...dbState.ports, newPort] }
-    notifyDb()
-    fetch(`${API_BASE}/ports`, {
+  addPort: async (port: Omit<PortEntity, 'id'>) => {
+    const saved = await sendMasterRequest<PortEntity>(`${API_BASE}/ports`, {
       method: 'POST',
       headers: authHeaders(true),
-      body: JSON.stringify(port)
-    }).then(() => relationalStore.syncFromApi()).catch(() => {})
-    return newPort
+      body: JSON.stringify(port),
+    })
+    await relationalStore.syncFromApi()
+    return saved
   },
   getPort: (id: number) => dbState.ports.find(p => p.id === id),
 
   // Shipping Lines
-  addShippingLine: (line: Omit<ShippingLineEntity, 'id'>) => {
-    const nextId = dbState.shippingLines.reduce((m, l) => Math.max(m, l.id), 0) + 1
-    const newLine: ShippingLineEntity = { id: nextId, ...line }
-    dbState = { ...dbState, shippingLines: [...dbState.shippingLines, newLine] }
-    notifyDb()
-    fetch(`${API_BASE}/shipping-lines`, {
+  addShippingLine: async (line: Omit<ShippingLineEntity, 'id'>) => {
+    const saved = await sendMasterRequest<ShippingLineEntity>(`${API_BASE}/shipping-lines`, {
       method: 'POST',
       headers: authHeaders(true),
-      body: JSON.stringify(line)
-    }).then(() => relationalStore.syncFromApi()).catch(() => {})
-    return newLine
+      body: JSON.stringify(line),
+    })
+    await relationalStore.syncFromApi()
+    return saved
   },
   getShippingLine: (id: number) => dbState.shippingLines.find(s => s.id === id),
 
   // Department
-  addDepartment: (dept: Omit<DepartmentEntity, 'id'>) => {
-    const nextId = dbState.departments.reduce((m, d) => Math.max(m, d.id), 0) + 1
-    const newDept: DepartmentEntity = { id: nextId, ...dept }
-    dbState = { ...dbState, departments: [...dbState.departments, newDept] }
-    notifyDb()
-    fetch(`${API_BASE}/departments`, {
+  addDepartment: async (dept: Omit<DepartmentEntity, 'id'>) => {
+    const saved = await sendMasterRequest<DepartmentEntity>(`${API_BASE}/departments`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...authHeaders() },
+      headers: authHeaders(true),
       body: JSON.stringify(dept),
     })
-      .then(() => relationalStore.syncFromApi())
-      .catch(() => {})
-    return newDept
+    await relationalStore.syncFromApi()
+    return saved
   },
   getDepartment: (id: number) => dbState.departments.find(d => d.id === id),
 
   // Update Operations (CRUD)
-  updateBuyer: (id: number, buyer: Partial<BuyerEntity>) => {
-    dbState = { ...dbState, buyers: dbState.buyers.map(b => (b.id === id ? { ...b, ...buyer } : b)) }
-    notifyDb()
-    fetch(`${API_BASE}/buyers/${id}`, {
+  updateBuyer: async (id: number, buyer: Partial<BuyerEntity>) => {
+    await sendMasterRequest(`${API_BASE}/buyers/${id}`, {
       method: 'PUT',
       headers: authHeaders(true),
-      body: JSON.stringify(buyer)
-    }).then(() => relationalStore.syncFromApi()).catch(() => {})
+      body: JSON.stringify(buyer),
+    })
+    await relationalStore.syncFromApi()
   },
-  updateStyle: (id: number, style: Partial<StyleEntity>) => {
-    dbState = { ...dbState, styles: dbState.styles.map(s => (s.id === id ? { ...s, ...style } : s)) }
-    notifyDb()
-    fetch(`${API_BASE}/styles/${id}`, {
+  updateStyle: async (id: number, style: Partial<StyleEntity>) => {
+    await sendMasterRequest(`${API_BASE}/styles/${id}`, {
       method: 'PUT',
       headers: authHeaders(true),
-      body: JSON.stringify(style)
-    }).then(() => relationalStore.syncFromApi()).catch(() => {})
+      body: JSON.stringify(style),
+    })
+    await relationalStore.syncFromApi()
   },
-  updateFactory: (id: number, factory: Partial<FactoryEntity>) => {
-    dbState = { ...dbState, factories: dbState.factories.map(f => (f.id === id ? { ...f, ...factory } : f)) }
-    notifyDb()
-    fetch(`${API_BASE}/factories/${id}`, {
+  updateFactory: async (id: number, factory: Partial<FactoryEntity>) => {
+    await sendMasterRequest(`${API_BASE}/factories/${id}`, {
       method: 'PUT',
       headers: authHeaders(true),
-      body: JSON.stringify(factory)
-    }).then(() => relationalStore.syncFromApi()).catch(() => {})
+      body: JSON.stringify(factory),
+    })
+    await relationalStore.syncFromApi()
   },
-  updateSupplier: (id: number, supplier: Partial<SupplierEntity>) => {
-    dbState = { ...dbState, suppliers: dbState.suppliers.map(s => (s.id === id ? { ...s, ...supplier } : s)) }
-    notifyDb()
-    fetch(`${API_BASE}/suppliers/${id}`, {
+  updateSupplier: async (id: number, supplier: Partial<SupplierEntity>) => {
+    await sendMasterRequest(`${API_BASE}/suppliers/${id}`, {
       method: 'PUT',
       headers: authHeaders(true),
-      body: JSON.stringify(supplier)
-    }).then(() => relationalStore.syncFromApi()).catch(() => {})
+      body: JSON.stringify(supplier),
+    })
+    await relationalStore.syncFromApi()
   },
-  updateDepartment: (id: number, dept: Partial<DepartmentEntity>) => {
-    dbState = { ...dbState, departments: dbState.departments.map(d => (d.id === id ? { ...d, ...dept } : d)) }
-    notifyDb()
-    fetch(`${API_BASE}/departments/${id}`, {
+  updateDepartment: async (id: number, dept: Partial<DepartmentEntity>) => {
+    await sendMasterRequest(`${API_BASE}/departments/${id}`, {
       method: 'PUT',
       headers: authHeaders(true),
-      body: JSON.stringify(dept)
-    }).then(() => relationalStore.syncFromApi()).catch(() => {})
+      body: JSON.stringify(dept),
+    })
+    await relationalStore.syncFromApi()
   },
-  updatePort: (id: number, port: Partial<PortEntity>) => {
-    dbState = { ...dbState, ports: dbState.ports.map(p => (p.id === id ? { ...p, ...port } : p)) }
-    notifyDb()
-    fetch(`${API_BASE}/ports/${id}`, {
+  updatePort: async (id: number, port: Partial<PortEntity>) => {
+    await sendMasterRequest(`${API_BASE}/ports/${id}`, {
       method: 'PUT',
       headers: authHeaders(true),
-      body: JSON.stringify(port)
-    }).then(() => relationalStore.syncFromApi()).catch(() => {})
+      body: JSON.stringify(port),
+    })
+    await relationalStore.syncFromApi()
   },
-  updateShippingLine: (id: number, line: Partial<ShippingLineEntity>) => {
-    dbState = { ...dbState, shippingLines: dbState.shippingLines.map(l => (l.id === id ? { ...l, ...line } : l)) }
-    notifyDb()
-    fetch(`${API_BASE}/shipping-lines/${id}`, {
+  updateShippingLine: async (id: number, line: Partial<ShippingLineEntity>) => {
+    await sendMasterRequest(`${API_BASE}/shipping-lines/${id}`, {
       method: 'PUT',
       headers: authHeaders(true),
-      body: JSON.stringify(line)
-    }).then(() => relationalStore.syncFromApi()).catch(() => {})
+      body: JSON.stringify(line),
+    })
+    await relationalStore.syncFromApi()
   },
 
   // Delete Operations (CRUD)
-  deleteBuyer: (id: number) => {
-    dbState = { ...dbState, buyers: dbState.buyers.filter(b => b.id !== id) }
-    notifyDb()
-    fetch(`${API_BASE}/buyers/${id}`, { method: 'DELETE', headers: authHeaders() }).catch(() => {})
+  deleteBuyer: async (id: number) => {
+    await sendMasterRequest(`${API_BASE}/buyers/${id}`, { method: 'DELETE', headers: authHeaders() })
+    await relationalStore.syncFromApi()
   },
-  deleteStyle: (id: number) => {
-    dbState = { ...dbState, styles: dbState.styles.filter(s => s.id !== id) }
-    notifyDb()
-    fetch(`${API_BASE}/styles/${id}`, { method: 'DELETE', headers: authHeaders() }).catch(() => {})
+  deleteStyle: async (id: number) => {
+    await sendMasterRequest(`${API_BASE}/styles/${id}`, { method: 'DELETE', headers: authHeaders() })
+    await relationalStore.syncFromApi()
   },
-  deleteFactory: (id: number) => {
-    dbState = { ...dbState, factories: dbState.factories.filter(f => f.id !== id) }
-    notifyDb()
-    fetch(`${API_BASE}/factories/${id}`, { method: 'DELETE', headers: authHeaders() }).catch(() => {})
+  deleteFactory: async (id: number) => {
+    await sendMasterRequest(`${API_BASE}/factories/${id}`, { method: 'DELETE', headers: authHeaders() })
+    await relationalStore.syncFromApi()
   },
-  deleteSupplier: (id: number) => {
-    dbState = { ...dbState, suppliers: dbState.suppliers.filter(s => s.id !== id) }
-    notifyDb()
-    fetch(`${API_BASE}/suppliers/${id}`, { method: 'DELETE', headers: authHeaders() }).catch(() => {})
+  deleteSupplier: async (id: number) => {
+    await sendMasterRequest(`${API_BASE}/suppliers/${id}`, { method: 'DELETE', headers: authHeaders() })
+    await relationalStore.syncFromApi()
   },
-  deleteDepartment: (id: number) => {
-    dbState = { ...dbState, departments: dbState.departments.filter(d => d.id !== id) }
-    notifyDb()
-    fetch(`${API_BASE}/departments/${id}`, { method: 'DELETE', headers: authHeaders() }).catch(() => {})
+  deleteDepartment: async (id: number) => {
+    await sendMasterRequest(`${API_BASE}/departments/${id}`, { method: 'DELETE', headers: authHeaders() })
+    await relationalStore.syncFromApi()
   },
-  deletePort: (id: number) => {
-    dbState = { ...dbState, ports: dbState.ports.filter(p => p.id !== id) }
-    notifyDb()
-    fetch(`${API_BASE}/ports/${id}`, { method: 'DELETE', headers: authHeaders() }).catch(() => {})
+  deletePort: async (id: number) => {
+    await sendMasterRequest(`${API_BASE}/ports/${id}`, { method: 'DELETE', headers: authHeaders() })
+    await relationalStore.syncFromApi()
   },
-  deleteShippingLine: (id: number) => {
-    dbState = { ...dbState, shippingLines: dbState.shippingLines.filter(l => l.id !== id) }
-    notifyDb()
-    fetch(`${API_BASE}/shipping-lines/${id}`, { method: 'DELETE', headers: authHeaders() }).catch(() => {})
+  deleteShippingLine: async (id: number) => {
+    await sendMasterRequest(`${API_BASE}/shipping-lines/${id}`, { method: 'DELETE', headers: authHeaders() })
+    await relationalStore.syncFromApi()
   },
 
   // Dynamic Master Options (Product Categories, Product Units, Dropdown Values)

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { App as AntdApp, Form } from 'antd'
 import { useRelationalDb } from '../../../../../platform/useRelationalDb'
 import type { MasterOptionEntity } from '../../../../../platform/relationalStore'
@@ -47,6 +47,10 @@ export function useMasterDataViewModel() {
   const [editingOption, setEditingOption] = useState<MasterOptionEntity | null>(null)
   const [editingRecord, setEditingRecord] = useState<Record<string, unknown> | null>(null)
   const [form] = Form.useForm()
+
+  useEffect(() => {
+    db.syncFromApi()
+  }, [db.syncFromApi])
 
   const q = search.trim().toLowerCase()
 
@@ -279,26 +283,26 @@ export function useMasterDataViewModel() {
           code: vals.code || vals.name,
         })
       } else if (activeTab === 'buyers') {
-        if (editId) db.updateBuyer(editId, vals)
-        else db.addBuyer(vals)
+        if (editId) await db.updateBuyer(editId, vals)
+        else await db.addBuyer(vals)
       } else if (activeTab === 'styles') {
-        if (editId) db.updateStyle(editId, vals)
-        else db.addStyle(vals)
+        if (editId) await db.updateStyle(editId, vals)
+        else await db.addStyle(vals)
       } else if (activeTab === 'factories') {
-        if (editId) db.updateFactory(editId, vals)
-        else db.addFactory(vals)
+        if (editId) await db.updateFactory(editId, vals)
+        else await db.addFactory(vals)
       } else if (activeTab === 'suppliers') {
-        if (editId) db.updateSupplier(editId, vals)
-        else db.addSupplier(vals)
+        if (editId) await db.updateSupplier(editId, vals)
+        else await db.addSupplier(vals)
       } else if (activeTab === 'departments') {
-        if (editId) db.updateDepartment(editId, vals)
-        else db.addDepartment(vals)
+        if (editId) await db.updateDepartment(editId, vals)
+        else await db.addDepartment(vals)
       } else if (activeTab === 'ports') {
-        if (editId) db.updatePort(editId, vals)
-        else db.addPort(vals)
+        if (editId) await db.updatePort(editId, vals)
+        else await db.addPort(vals)
       } else if (activeTab === 'shippingLines') {
-        if (editId) db.updateShippingLine(editId, vals)
-        else db.addShippingLine(vals)
+        if (editId) await db.updateShippingLine(editId, vals)
+        else await db.addShippingLine(vals)
       }
       message.success(editId || editingOption ? 'Master record updated' : 'Master record saved')
       setDrawerOpen(false)
@@ -321,13 +325,13 @@ export function useMasterDataViewModel() {
           tab === 'dropdownOptions'
         ) {
           await db.deleteMasterOption(id)
-        } else if (tab === 'buyers') db.deleteBuyer(id)
-        else if (tab === 'styles') db.deleteStyle(id)
-        else if (tab === 'factories') db.deleteFactory(id)
-        else if (tab === 'suppliers') db.deleteSupplier(id)
-        else if (tab === 'departments') db.deleteDepartment(id)
-        else if (tab === 'ports') db.deletePort(id)
-        else if (tab === 'shippingLines') db.deleteShippingLine(id)
+        } else if (tab === 'buyers') await db.deleteBuyer(id)
+        else if (tab === 'styles') await db.deleteStyle(id)
+        else if (tab === 'factories') await db.deleteFactory(id)
+        else if (tab === 'suppliers') await db.deleteSupplier(id)
+        else if (tab === 'departments') await db.deleteDepartment(id)
+        else if (tab === 'ports') await db.deletePort(id)
+        else if (tab === 'shippingLines') await db.deleteShippingLine(id)
         message.success(`Deleted ${name}`)
       } catch (err) {
         message.error(err instanceof Error ? err.message : 'Failed to delete record')
